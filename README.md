@@ -12,7 +12,7 @@ DSH Finance 是一个面向 DeepSeek Harness 的金融插件：它把 A 股、�
 
 首次打开首页只需填写投资目标和大致期限即可开始；风险偏好、最大回撤和币种是可选补充项，不确定可留空。之后可记录投资理由/验证指标/证伪条件，生成有来源的周复盘并由用户复核。持仓导入和观点修改须到首页预览确认；面板任务先明确选择目标会话。收益按原币展示，缺汇率不合并。当前周复盘需主动触发，尚非后台自动调度。
 
-Agent 的金融工具采用按需检索：起始只提供 `finance_find_tools` 与面板导航/焦点工具；Agent 先按任务搜索，最多加载 5 个相关工具，不再把整套本地及 MCP 工具定义塞入新会话。面板导航现分为「我的工作台 / 市场研究 / 数据与设置」，首页采用概览、档案与判断、每周复盘、待确认四个分区。正确性回归可运行 `npm run test:personal`、`npm run test:lazy`、`npm run test:regressions` 和 `npm run test:offline`；交付边界与验证说明见 [个人首页说明](docs/personal-home-mvp.md)。
+Agent 的金融工具采用按需检索：起始只提供 `finance_find_tools` 与面板导航/焦点工具。Agent 先用具体任务或关键词搜索（如“基金经理与风险”“持仓集中度”），搜索结果会把最多 5 个相关工具定义加入当前工具集；随后调用返回的原生工具，需要跨领域时再搜索，不必猜工具名或载入全部目录。本地金融工具与外部 MCP 工具均按此方式加载。面板一级导航为「总览 / 持仓 / 研究 / 追踪 / 设置」，研究与设置按需显示二级页面；首页采用概览、档案与判断、每周复盘、待确认四个分区。正确性回归可运行 `npm run test:personal`、`npm run test:lazy`、`npm run test:regressions` 和 `npm run test:offline`；交付边界与验证说明见 [个人首页说明](docs/personal-home-mvp.md)。
 
 **安全变更：** API默认仅本机访问。远程部署需认证代理、受保护的后端端口及 `DSH_FINANCE_TRUSTED_ORIGIN` 配置；不能将Origin检查当作登录鉴权。详见[实现范围、指标定义与验收边界](docs/personal-home-mvp.md)。以下旧功能说明中的直接写入和跨币种模拟，以此处新约束为准。
 
