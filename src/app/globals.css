@@ -140,6 +140,27 @@ i {
   border-radius: 50%;
   box-shadow: 0 0 0 4px #e9fbf5;
 }
+aside span.health-local i {
+  background: #3b82f6;
+  box-shadow: 0 0 0 4px #e8f0ff;
+}
+aside span.health-error {
+  color: #c55030;
+}
+aside span.health-error i {
+  background: #ef4444;
+  box-shadow: 0 0 0 4px #feecec;
+}
+aside span.health-pending i {
+  background: #94a3b8;
+  box-shadow: 0 0 0 4px #f1f5f9;
+}
+.tag {
+  font-size: 11px;
+  font-weight: 400;
+  color: #8a97ad;
+  margin-left: 6px;
+}
 .avatar {
   width: 35px;
   height: 35px;

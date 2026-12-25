@@ -7,7 +7,7 @@
     "start": "next start",
     "lint": "eslint src/app src/db src/lib tests",
     "typecheck": "tsc --noEmit",
-    "test": "node tests/agent.mjs && node tests/storage.mjs",
+    "test": "node tests/agent.mjs && node tests/storage.mjs && node tests/browser-fonts.mjs",
     "test:site": "node tests/site-access.mjs"
   },
   "dependencies": {

@@ -11,6 +11,7 @@ import fs from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 import pdf from "pdf-parse";
+import { prepareBrowserFonts } from "@/lib/browser-fonts";
 export const maxDuration = 55;
 async function safe(url: string) {
   try {
@@ -43,7 +44,7 @@ async function start() {
       ),
     });
   }
-  fs.copyFileSync(process.cwd() + "/assets/sc.ttf", "/tmp/fonts/sc.ttf");
+  const fonts = prepareBrowserFonts();
   return chromium.launch({
     executablePath: bin,
     env: {
@@ -51,7 +52,7 @@ async function start() {
       HOME: "/tmp",
       LANG: "zh_CN.UTF-8",
       LD_LIBRARY_PATH: "/tmp/al2023/lib",
-      FONTCONFIG_PATH: "/tmp/fonts",
+      ...fonts.envPatch,
     },
     args: ["--disable-quic", "--disable-gpu", "--disable-dev-shm-usage"],
   });
@@ -141,7 +142,10 @@ export async function POST(req: Request) {
     const ctx = s.ctx;
     let note = "";
     if (op === "open" || op === "new") {
-      if (!(await safe(value))) throw Error("无法访问，请检查公网网址");
+      if (!(await safe(value)))
+        throw Error(
+          "目标地址被拦截：仅允许访问可解析的公网 HTTP/HTTPS 网址（私网地址或域名解析失败）",
+        );
       if (op === "new" && ctx.pages().length < 8) s.p = p = await ctx.newPage();
       if (/\.pdf(\?|$)/i.test(value)) {
         const res = await ctx.request.get(value, {
@@ -313,14 +317,31 @@ export async function POST(req: Request) {
       active: ctx.pages().indexOf(p),
     });
   } catch (e) {
-    const msg = (e as Error).message;
-    console.warn(msg.slice(0, 180));
-    return Response.json({
-      error: /[\u4e00-\u9fff]/.test(msg)
-        ? msg.slice(0, 120)
-        : msg.includes("Timeout")
-          ? "页面响应超时，请刷新或更换来源"
-          : "网页访问失败，请检查站点可用性或重试",
-    });
+    const msg = String((e as Error)?.message || e || "未知错误").slice(0, 180);
+    console.warn("[FinPilot browser]", msg);
+    let error: string;
+    if (/[\u4e00-\u9fff]/.test(msg)) {
+      error = msg.slice(0, 140);
+    } else if (
+      /Timeout|timed out|timeout/i.test(msg) &&
+      !/launch|browser/i.test(msg)
+    ) {
+      error = `页面响应超时：${msg.slice(0, 90)}`;
+    } else if (
+      /launch|browserType|executable|ENOENT|EACCES|al2023|libnss|Target closed|crash/i.test(
+        msg,
+      )
+    ) {
+      error = `内置 Chromium 启动失败：${msg.slice(0, 110)}（请检查浏览器依赖与运行环境）`;
+    } else if (
+      /ENOTFOUND|EAI_AGAIN|getaddrinfo|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|ERR_INTERNET|ERR_PROXY|net::ERR_/i.test(
+        msg,
+      )
+    ) {
+      error = `网络连接失败：目标站点不可达或被当前环境出站策略拦截（${msg.slice(0, 110)}）`;
+    } else {
+      error = `网页访问失败（真实原因）：${msg.slice(0, 120)}`;
+    }
+    return Response.json({ error });
   }
 }

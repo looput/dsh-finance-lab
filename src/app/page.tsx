@@ -171,7 +171,7 @@ const api = async (path: string, b: object) => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(b),
   });
-  if (!res.ok) throw Error("服务暂时不可用");
+  if (!res.ok) throw Error(`服务暂时不可用（HTTP ${res.status}）`);
   return res.json();
 };
 const stamp = () => new Date().toLocaleTimeString("zh-CN", { hour12: false });
@@ -198,7 +198,12 @@ export default function Home() {
     [refresh, J] = useState(""),
     [attached, G] = useState(""),
     [fav, Y] = useState<Site[]>([]),
-    [storageMode, SM] = useState("本地存储");
+    [storageMode, SM] = useState("本地存储"),
+    [sysHealth, SH] = useState<{
+      label: string;
+      detail: string;
+      kind: "ok" | "local" | "error" | "pending";
+    }>({ label: "检查中", detail: "正在检测服务健康状态", kind: "pending" });
   const key = useRef(""),
     owner = useRef(""),
     cancel = useRef(false),
@@ -206,6 +211,39 @@ export default function Home() {
     chat = useRef<HTMLDivElement>(null),
     screen = useRef<HTMLDivElement>(null);
   const all = [...sites, ...custom];
+  async function checkHealth() {
+    try {
+      const res = await fetch("/api/health", { cache: "no-store" });
+      const h = await res.json().catch(() => ({}));
+      if (!res.ok || !h?.ok) {
+        SH({
+          label: "服务异常",
+          detail:
+            (h?.error ? h.error + " · " : "") +
+            `健康检查 HTTP ${res.status}（${h?.storage || "未知存储"}）`,
+          kind: "error",
+        });
+      } else if (h.storage === "local") {
+        SH({
+          label: "本地存储 · 在线",
+          detail: "未配置 DATABASE_URL，历史记录使用本地存储兜底",
+          kind: "local",
+        });
+      } else {
+        SH({
+          label: "系统在线",
+          detail: "PostgreSQL 已连接",
+          kind: "ok",
+        });
+      }
+    } catch (e) {
+      SH({
+        label: "服务异常",
+        detail: "健康检查请求失败：" + (e as Error).message,
+        kind: "error",
+      });
+    }
+  }
   useEffect(() => {
     key.current = crypto.randomUUID();
     owner.current = localStorage.fpOwner || crypto.randomUUID();
@@ -213,6 +251,8 @@ export default function Home() {
     C(JSON.parse(localStorage.fpSites || "[]"));
     Y(JSON.parse(localStorage.fpFav || "[]"));
     S(Number(localStorage.fpSteps || 5));
+    void checkHealth();
+    const timer = setInterval(() => void checkHealth(), 30000);
     api("history", { owner: owner.current })
       .then((rows: Entry[]) => {
         H(rows);
@@ -223,7 +263,9 @@ export default function Home() {
         const cached = readCached<Entry>(owner.current);
         H(cached);
         SM("本地浏览器");
+        void checkHealth();
       });
+    return () => clearInterval(timer);
   }, []);
   useEffect(() => {
     chat.current?.scrollTo(0, msgs.length ? chat.current.scrollHeight : 0);
@@ -271,6 +313,7 @@ export default function Home() {
     } catch (e) {
       E((e as Error).message);
       L((l) => [...l, stamp() + "　" + (e as Error).message]);
+      if (/服务暂时不可用/.test((e as Error).message)) void checkHealth();
     } finally {
       W("");
     }
@@ -445,6 +488,7 @@ export default function Home() {
         H(next);
         writeCached(owner.current, next);
         SM("本地浏览器");
+        void checkHealth();
       });
   }
   async function refreshMarket() {
@@ -505,7 +549,7 @@ export default function Home() {
       <div className="heading">
         <h3>市场概览</h3>
         <span>
-          {refresh || market[0][0][0] + " 收盘快照"}
+          {refresh || market[0][0][0] + " 收盘快照 · 非实时"}
           <button title="刷新行情" onClick={refreshMarket}>
             <RefreshCw
               size={15}
@@ -520,7 +564,7 @@ export default function Home() {
           return (
             <button
               key={i}
-              title="查看历史行情 · 图为近26日开高低收点位"
+              title={`${r[0][0]} 静态收盘快照（非实时）· 图为近26日开高低收点位，点击打开实时站点`}
               className={"card " + (up ? "red" : "green")}
               onClick={() =>
                 open(`https://q.stock.sohu.com/zs/${ids[i]}/lshq.shtml`)
@@ -545,7 +589,10 @@ export default function Home() {
         })}
       </div>
       <div className="heading">
-        <h3>财经快讯</h3>
+        <h3>
+          财经快讯
+          <small className="tag">2026-12-20 静态快照 · 非实时</small>
+        </h3>
         <button onClick={() => N(!more)}>
           {more ? "收起" : "查看更多"}
           <ChevronRight size={15} />
@@ -560,7 +607,7 @@ export default function Home() {
           </button>
         ))}
       </div>
-      <footer>东方财富 · 2026-12-20 快讯快照</footer>
+      <footer>东方财富 · 2026-12-20 快讯快照（非实时，点击条目打开来源页）</footer>
     </div>
   );
   const nav = (
@@ -645,9 +692,13 @@ export default function Home() {
           ))}
         </nav>
         <aside>
-          <span>
+          <span
+            className={"health-" + sysHealth.kind}
+            title={sysHealth.detail}
+            data-health={sysHealth.kind}
+          >
             <i />
-            系统在线
+            {sysHealth.label}
           </span>
           <button title="设置" onClick={() => M("设置")}>
             <Settings size={20} />

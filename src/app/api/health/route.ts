@@ -17,7 +17,7 @@ export async function GET() {
   } catch {
     // Keep the existing failure behavior when a DATABASE_URL is configured but unreachable.
     return Response.json(
-      { ok: false, storage: "postgres", database: true },
+      { ok: false, storage: "postgres", database: true, error: "数据库连接失败" },
       { status: 500 },
     );
   }

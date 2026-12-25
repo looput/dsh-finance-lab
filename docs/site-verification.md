@@ -24,7 +24,7 @@
 
 ## 未验证 / 受限项
 
-- **应用内 Chromium 自主探索全链路**：东财、巨潮、搜狐、同花顺、财联社、TradingView、雪球、Gemini 在沙箱直连下均被出站白名单拦截（`curl` HTTP 000）；因此浏览器点击、站内搜索、滚动加载与边探索边索引的端到端执行 **未在本环境验证**，未以 mock 冒充实测。
+- **应用内 Chromium 自主探索全链路**：已修复 `assets/sc.ttf` 缺失导致的 ENOENT（字体缺失时跳过拷贝、回退系统字体），实测内置 Chromium **可成功启动**；但东财、巨潮、搜狐、同花顺、财联社、TradingView、雪球、Gemini 以及 `https://example.com` 在沙箱直连下均被出站白名单拦截（实测 `/api/browser` 返回真实原因 `page.goto: net::ERR_CONNECTION_CLOSED`，而非误导性的“网页访问失败”）。因此浏览器点击、站内搜索、滚动加载与边探索边索引的端到端执行 **未在本环境验证**，未以 mock 冒充实测。
 - **巨潮公告详情页**：https://www.cninfo.com.cn/new/disclosure/detail?stockCode=002416&orgId=9900012689&announcementId=1225744990&announcementTime=2026-12-25 返回 HTTP 500（需登录态或 Cookie），未验证正文；巨潮首页公告列表已验证。
 - **Gemini Web Agent**：https://gemini.google.com/app 可达但仅返回 Sign in 页面，未登录状态下无法验证「输入外部 Agent 提问」链路。
 - **Bing 通用搜索**：https://www.bing.com/search?q=%E8%B4%B5%E5%B7%9E%E8%8C%85%E5%8F%B0 返回结果与查询无关（YouTube 页面），不作为金融数据源采信。
