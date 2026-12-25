@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鹈鹕看盘 · Pelican Trading Desk</title>
+<style>
+  :root{
+    --bg:#080d16; --panel:#111a28; --line:#243349; --txt:#e6edf7; --muted:#8496ae;
+    --up:#f2555f; --down:#28c98a; --gold:#f3b24c; --cyan:#4cc9f0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 700px at 62% 28%, rgba(28,64,102,.28), transparent 68%),
+      radial-gradient(800px 500px at 18% 72%, rgba(92,62,32,.14), transparent 70%),
+      var(--bg);
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:14px 16px;gap:10px;overflow:hidden;
+  }
+  header.bar{
+    width:min(96vw, calc((100vh - 118px) * 1200 / 760));
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;min-width:0}
+  .brand h1{font-size:17px;margin:0;letter-spacing:.06em;font-weight:650;white-space:nowrap}
+  .brand span{font-size:11px;color:var(--muted);letter-spacing:.14em;white-space:nowrap}
+  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:3px;gap:3px}
+  button{
+    font:inherit;font-size:12px;color:var(--muted);background:transparent;border:0;
+    border-radius:6px;padding:6px 13px;cursor:pointer;transition:background .18s,color .18s,box-shadow .18s;
+    white-space:nowrap;
+  }
+  button:hover{color:var(--txt);background:#1b273a}
+  button.active{color:#08121f;background:linear-gradient(180deg,#f7c46b,#e59a34);font-weight:700;box-shadow:0 2px 10px rgba(235,160,60,.28)}
+  button.ghost{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 12px}
+  button.ghost:hover{border-color:#3b5373;color:var(--txt)}
+  .stage{
+    position:relative;
+    width:min(96vw, calc((100vh - 118px) * 1200 / 760));
+    aspect-ratio:1200 / 760;
+    border-radius:16px;overflow:hidden;
+    border:1px solid #223147;
+    box-shadow:0 26px 70px rgba(0,0,0,.62), 0 0 0 1px rgba(255,255,255,.03) inset;
+    background:#0c1420;
+  }
+  .stage svg#scene{display:block;width:100%;height:100%}
+  footer.tip{
+    width:min(96vw, calc((100vh - 118px) * 1200 / 760));
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    font-size:11px;color:var(--muted);letter-spacing:.02em;
+  }
+  footer.tip b{color:#b8c7dc;font-weight:600}
+  .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums}
+  @media (max-width:760px){
+    header.bar,footer.tip{flex-direction:column;align-items:flex-start;gap:6px}
+    .controls{justify-content:flex-start}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand"><h1>鹈鹕看盘</h1><span>PELICAN TRADING DESK · SEED 42</span></div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="K线周期">
+      <button id="btnDay" class="active" data-mode="day">日 K</button>
+      <button id="btnWeek" data-mode="week">周 K</button>
+    </div>
+    <button id="btnPlay" class="ghost" title="暂停或继续">暂停</button>
+    <button id="btnReplay" class="ghost" title="重新播放生长动画">重播</button>
+  </div>
+</header>
+
+<div class="stage" id="stage">
+<svg id="scene" viewBox="0 0 1200 760" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1726"/><stop offset="0.62" stop-color="#132235"/><stop offset="1" stop-color="#1a2431"/>
+    </linearGradient>
+    <radialGradient id="screenGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#3a8fd8" stop-opacity=".30"/>
+      <stop offset="0.55" stop-color="#2a6fa8" stop-opacity=".11"/>
+      <stop offset="1" stop-color="#2a6fa8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd28a" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#ffd28a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="deskTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a3629"/><stop offset="0.45" stop-color="#3b2a20"/><stop offset="1" stop-color="#2b1e17"/>
+    </linearGradient>
+    <linearGradient id="deskFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#261a14"/><stop offset="1" stop-color="#140e0b"/>
+    </linearGradient>
+    <linearGradient id="bezel" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#2b3646"/><stop offset="0.5" stop-color="#182230"/><stop offset="1" stop-color="#0f1620"/>
+    </linearGradient>
+    <linearGradient id="stand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1a2431"/><stop offset="0.5" stop-color="#344255"/><stop offset="1" stop-color="#151d29"/>
+    </linearGradient>
+    <linearGradient id="feathers" x1="0.1" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#fffdf7"/><stop offset="0.55" stop-color="#f2ece0"/><stop offset="1" stop-color="#d8cfc0"/>
+    </linearGradient>
+    <linearGradient id="feathersDk" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9d2c5"/><stop offset="1" stop-color="#a99f91"/>
+    </linearGradient>
+    <linearGradient id="neckGrad" x1="0" y1="0" x2="1" y2="0.3">
+      <stop offset="0" stop-color="#e3dbcd"/><stop offset="0.55" stop-color="#faf7f0"/><stop offset="1" stop-color="#e8e0d3"/>
+    </linearGradient>
+    <linearGradient id="beakGrad" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#ffd57a"/><stop offset="0.45" stop-color="#f2ad46"/><stop offset="1" stop-color="#d9852b"/>
+    </linearGradient>
+    <linearGradient id="pouchGrad" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#ffc66d"/><stop offset="0.45" stop-color="#f29c41"/><stop offset="1" stop-color="#c96b2a"/>
+    </linearGradient>
+    <linearGradient id="mugGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2c6d8e"/><stop offset="0.55" stop-color="#4a9bc0"/><stop offset="1" stop-color="#255a78"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="160%">
+      <feDropShadow dx="0" dy="7" stdDeviation="9" flood-color="#000" flood-opacity=".42"/>
+    </filter>
+    <clipPath id="screenClip"><rect x="622" y="78" width="540" height="370" rx="6"/></clipPath>
+    <clipPath id="pouchClip"><path id="pouchClipPath" d=""/></clipPath>
+  </defs>
+
+  <!-- Wall -->
+  <rect x="0" y="0" width="1200" height="760" fill="url(#wall)"/>
+  <g stroke="#ffffff" stroke-opacity=".035" stroke-width="1">
+    <line x1="120" y1="0" x2="120" y2="560"/><line x1="360" y1="0" x2="360" y2="560"/>
+    <line x1="600" y1="0" x2="600" y2="560"/><line x1="840" y1="0" x2="840" y2="560"/>
+    <line x1="1080" y1="0" x2="1080" y2="560"/>
+  </g>
+  <ellipse cx="885" cy="265" rx="380" ry="260" fill="url(#screenGlow)"/>
+  <ellipse cx="230" cy="330" rx="270" ry="250" fill="url(#lampGlow)"/>
+
+  <!-- Wall clock -->
+  <g transform="translate(160,108)" opacity=".8">
+    <circle r="34" fill="#142030" stroke="#33465e" stroke-width="2"/>
+    <circle r="29" fill="none" stroke="#24354a" stroke-width="1"/>
+    <g stroke="#58708d" stroke-width="1.4">
+      <line x1="0" y1="-25" x2="0" y2="-20"/><line x1="25" y1="0" x2="20" y2="0"/>
+      <line x1="0" y1="25" x2="0" y2="20"/><line x1="-25" y1="0" x2="-20" y2="0"/>
+    </g>
+    <line x1="0" y1="0" x2="0" y2="-16" stroke="#dbe6f3" stroke-width="2" stroke-linecap="round"/>
+    <line x1="0" y1="0" x2="13" y2="7" stroke="#f3b24c" stroke-width="2" stroke-linecap="round"/>
+    <circle r="2.5" fill="#f3b24c"/>
+  </g>
+
+  <!-- Chair behind pelican -->
+  <g opacity=".95">
+    <path d="M148 372 Q166 348 214 348 L294 348 Q322 348 326 378 L322 562 L144 562 Z" fill="#1c2635" stroke="#2c3b50" stroke-width="2"/>
+    <path d="M162 372 Q172 360 214 360 L290 360 Q308 360 312 378 L308 548 L158 548 Z" fill="#243144"/>
+    <line x1="166" y1="400" x2="308" y2="400" stroke="#34455c" stroke-width="1.4" opacity=".6"/>
+    <line x1="166" y1="446" x2="308" y2="446" stroke="#34455c" stroke-width="1.4" opacity=".6"/>
+    <line x1="166" y1="492" x2="308" y2="492" stroke="#34455c" stroke-width="1.4" opacity=".6"/>
+  </g>
+
+  <!-- Head + neck group: animated by JS -->
+  <g id="pelicanHead" filter="url(#drop)">
+    <!-- S-curved neck -->
+    <path d="M316 410 C314 350 322 288 362 248 C374 236 392 230 410 236
+             C426 242 428 260 414 271 C392 288 374 336 380 412
+             C362 418 334 418 316 410 Z" fill="url(#neckGrad)" stroke="#c9bfae" stroke-width="1.4"/>
+    <path d="M332 396 C328 340 338 292 368 260" fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+
+    <!-- head -->
+    <ellipse cx="402" cy="232" rx="39" ry="34" fill="url(#feathers)" stroke="#c9bfae" stroke-width="1.4"/>
+    <!-- crown crest -->
+    <path d="M371 212 C362 202 356 198 348 198 C356 206 360 213 362 220
+             C352 214 344 214 338 216 C348 223 356 227 364 229 Z" fill="#f4efe5" stroke="#c9bfae" stroke-width="1"/>
+
+    <!-- throat pouch (dynamic path) -->
+    <path id="pouch" d="" fill="url(#pouchGrad)" stroke="#b96828" stroke-width="1.6" stroke-linejoin="round"/>
+    <!-- pouch inner ribs, clipped to the pouch -->
+    <g id="pouchRibs" clip-path="url(#pouchClip)" fill="none" stroke="#c46f2d" stroke-opacity=".38" stroke-width="1.3">
+      <path d="M452 250 Q456 300 464 348"/>
+      <path d="M482 252 Q488 302 496 352"/>
+      <path d="M512 254 Q520 302 528 350"/>
+      <path d="M542 256 Q550 296 556 340"/>
+    </g>
+    <path id="pouchSheen" d="" fill="none" stroke="#ffe0a6" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round"/>
+
+    <!-- lower mandible edge -->
+    <path d="M424 247 Q500 252 580 260" fill="none" stroke="#c97c2c" stroke-width="3.2" stroke-linecap="round"/>
+
+    <!-- long upper mandible with hooked tip -->
+    <path d="M422 224 C468 220 538 232 590 246
+             C600 248 603 254 598 261 C595 265 590 264 588 260
+             C586 257 582 257 576 256 C522 249 466 244 422 243 Z"
+          fill="url(#beakGrad)" stroke="#c47b2a" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M430 229 C482 229 544 239 588 250" fill="none" stroke="#ffe6ab" stroke-opacity=".7" stroke-width="1.8" stroke-linecap="round"/>
+    <ellipse cx="441" cy="234" rx="4.5" ry="2" fill="#b56e25" opacity=".8"/>
+    <path d="M588 250 Q597 252 597 259" fill="none" stroke="#a95e1f" stroke-width="1.4"/>
+
+    <!-- cheek patch -->
+    <path d="M400 240 Q416 244 426 236" fill="none" stroke="#e0d5c3" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- eye -->
+    <g id="eyeGroup" transform="translate(0,0)">
+      <ellipse cx="413" cy="219" rx="10.5" ry="9.5" fill="#f9fbff" stroke="#b9b0a1" stroke-width="1.3"/>
+      <g id="pupilGroup" transform="translate(0,0)">
+        <circle cx="413" cy="219" r="4.9" fill="#152030"/>
+        <circle cx="414.8" cy="217.2" r="1.6" fill="#ffffff"/>
+      </g>
+      <path d="M403 211 Q413 206 423 211" fill="none" stroke="#cdc2b1" stroke-width="1.6" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- PELICAN: tail, far wing, body, neck + head (body lower part hidden by desk later) -->
+  <g id="pelicanBack" filter="url(#drop)">
+    <!-- tail fan -->
+    <path d="M178 470 C140 462 112 474 92 492 C118 494 138 502 156 512 C138 514 122 524 112 536 C144 532 170 526 196 512 Z" fill="url(#feathersDk)" stroke="#9b9183" stroke-width="1.2"/>
+    <path d="M164 480 C136 480 118 488 104 497" fill="none" stroke="#b5ab9d" stroke-width="1.3"/>
+    <path d="M170 498 C142 502 128 514 119 526" fill="none" stroke="#b5ab9d" stroke-width="1.3"/>
+
+    <!-- far wing reaching to keyboard -->
+    <path d="M338 396 C368 424 416 482 486 528 C525 552 558 560 588 562
+             C576 574 552 576 532 570 C514 578 490 576 476 568
+             C414 544 358 504 326 458 Z" fill="url(#feathersDk)" stroke="#9b9183" stroke-width="1.4"/>
+
+    <!-- plump body -->
+    <path d="M186 416 C196 372 244 344 298 350 C346 356 384 392 394 446
+             C402 492 382 548 344 572 C296 590 226 582 192 548
+             C166 520 176 460 186 416 Z" fill="url(#feathers)" stroke="#c9bfae" stroke-width="1.5"/>
+    <!-- breast shading & feather texture -->
+    <path d="M348 378 C382 408 394 462 378 518 C368 548 348 566 322 574 C356 552 372 516 372 466 C372 426 362 398 348 378 Z" fill="#e2d9ca" opacity=".7"/>
+    <g fill="none" stroke="#cfc5b5" stroke-width="1.2" opacity=".75">
+      <path d="M214 402 Q238 392 262 400"/><path d="M232 428 Q258 418 284 428"/>
+      <path d="M212 456 Q240 446 266 456"/><path d="M246 482 Q274 472 300 482"/>
+      <path d="M218 512 Q246 502 272 512"/><path d="M280 444 Q306 436 330 446"/>
+    </g>
+  </g>
+
+  <!-- DESK -->
+  <g>
+    <path d="M0 548 L1200 548 L1200 624 L0 624 Z" fill="url(#deskTop)"/>
+    <g stroke="#6e513d" stroke-opacity=".22" stroke-width="1.2">
+      <path d="M0 566 L1200 566"/><path d="M0 588 L1200 588"/><path d="M0 608 L1200 608"/>
+    </g>
+    <path d="M0 548 L1200 548" stroke="#6c503c" stroke-width="2" opacity=".7"/>
+    <path d="M0 624 L1200 624 L1200 672 L0 672 Z" fill="url(#deskFront)"/>
+    <path d="M0 624 L1200 624" stroke="#6b4e3b" stroke-width="2" opacity=".65"/>
+    <rect x="0" y="672" width="1200" height="88" fill="#0a0e16"/>
+    <rect x="0" y="672" width="1200" height="6" fill="#05080d" opacity=".8"/>
+  </g>
+
+  <!-- MONITOR -->
+  <g filter="url(#drop)">
+    <!-- stand -->
+    <path d="M836 466 L948 466 L938 548 L846 548 Z" fill="url(#stand)"/>
+    <path d="M794 548 C806 536 978 536 990 548 L998 560 C952 568 832 568 786 560 Z" fill="#222e3e" stroke="#394a61" stroke-width="1.3"/>
+    <!-- bezel -->
+    <rect x="604" y="58" width="576" height="410" rx="16" fill="url(#bezel)" stroke="#3b4c63" stroke-width="1.6"/>
+    <rect x="617" y="71" width="550" height="384" rx="9" fill="#070c14" stroke="#05080e" stroke-width="2"/>
+    <!-- screen background -->
+    <rect x="622" y="78" width="540" height="370" rx="6" fill="#09111c"/>
+
+    <!-- CHART: outer group clips in scene coordinates; inner group translates to screen origin -->
+    <g clip-path="url(#screenClip)"><g id="chart" transform="translate(622,78)"></g></g>
+
+    <!-- screen glass reflection -->
+    <path d="M622 78 L740 78 L642 448 L622 448 Z" fill="#ffffff" opacity=".018"/>
+    <path d="M1100 78 L1162 78 L1162 210 Z" fill="#ffffff" opacity=".02"/>
+    <!-- chin -->
+    <circle cx="892" cy="457" r="2.6" fill="#4cc9f0"/>
+    <text x="1158" y="461" text-anchor="end" font-size="9" fill="#60748f" letter-spacing="2" font-family="ui-monospace,Menlo,Consolas,monospace">PELVISION 4K</text>
+  </g>
+
+  <!-- DESK PROPS -->
+  <g>
+    <!-- keyboard -->
+    <path d="M474 554 L704 554 L722 598 L452 598 Z" fill="#1b2533" stroke="#3a4c63" stroke-width="1.6"/>
+    <path d="M480 558 L698 558 L713 592 L462 592 Z" fill="#141c28"/>
+    <g id="keys" fill="#2a384c" stroke="#3c4f68" stroke-width=".6"></g>
+    <rect x="556" y="592" width="62" height="3.5" rx="1.5" fill="#33445b"/>
+
+    <!-- mouse -->
+    <path d="M736 566 C736 557 747 552 758 552 C769 552 780 557 780 566 L780 588 C780 594 769 598 758 598 C747 598 736 594 736 588 Z" fill="#253243" stroke="#435872" stroke-width="1.3"/>
+    <line x1="758" y1="553" x2="758" y2="570" stroke="#4c6482" stroke-width="1.1"/>
+
+    <!-- sticky note -->
+    <g transform="translate(890,560) rotate(-4)">
+      <rect width="72" height="52" rx="2" fill="#f5df95" stroke="#d7be6a" stroke-width="1"/>
+      <g stroke="#b99f57" stroke-width="1.2" opacity=".7">
+        <line x1="10" y1="14" x2="60" y2="14"/><line x1="10" y1="25" x2="52" y2="25"/><line x1="10" y1="36" x2="58" y2="36"/>
+      </g>
+    </g>
+
+    <!-- coffee mug -->
+    <g transform="translate(1032,514)">
+      <path d="M58 18 C78 16 80 44 58 46" fill="none" stroke="#3a84a8" stroke-width="6" stroke-linecap="round"/>
+      <path d="M0 8 L56 8 L52 62 C51 66 5 66 4 62 Z" fill="url(#mugGrad)" stroke="#1d4e69" stroke-width="1.5"/>
+      <ellipse cx="28" cy="8" rx="28" ry="7" fill="#6cb7d8" stroke="#1d4e69" stroke-width="1.2"/>
+      <ellipse cx="28" cy="8" rx="22" ry="4.6" fill="#3c261b"/>
+      <g id="steam" fill="none" stroke="#d9e9f5" stroke-opacity=".38" stroke-width="2" stroke-linecap="round">
+        <path d="M18 -2 C12 -12 24 -18 18 -30"/>
+        <path d="M36 -1 C30 -12 42 -19 36 -32"/>
+      </g>
+    </g>
+
+    <!-- desk lamp (left) -->
+    <g transform="translate(60,420)">
+      <rect x="16" y="118" width="54" height="8" rx="4" fill="#253243" stroke="#3d5068"/>
+      <path d="M42 120 L48 62" stroke="#364a61" stroke-width="5" stroke-linecap="round"/>
+      <path d="M48 62 L82 24" stroke="#364a61" stroke-width="5" stroke-linecap="round"/>
+      <path d="M66 18 L104 6 L118 36 L80 46 Z" fill="#29455c" stroke="#4c6f8c" stroke-width="1.4"/>
+      <ellipse cx="97" cy="44" rx="20" ry="5" fill="#ffd48a" opacity=".75" filter="url(#soft)"/>
+    </g>
+  </g>
+
+  <!-- NEAR WING: layered feathers resting on keyboard -->
+  <g id="nearWing" filter="url(#drop)">
+    <path d="M292 396 C318 428 366 480 436 524 C478 550 522 566 560 572
+             C546 584 522 586 502 580 C482 590 456 587 444 576
+             C386 556 326 518 286 472 C268 450 272 414 292 396 Z"
+          fill="url(#feathers)" stroke="#c4baa9" stroke-width="1.6"/>
+    <!-- primary feather tips on the keys -->
+    <g fill="#f6f2ea" stroke="#c4baa9" stroke-width="1.1">
+      <path d="M474 544 C506 548 544 558 568 570 C550 578 526 576 502 568 Z"/>
+      <path d="M460 552 C490 560 526 570 550 580 C530 586 506 582 484 572 Z"/>
+      <path d="M444 556 C472 566 504 576 528 585 C506 590 484 584 462 574 Z"/>
+      <path d="M428 556 C454 568 482 578 505 585 C485 589 462 583 442 572 Z"/>
+    </g>
+    <!-- secondary feather arcs -->
+    <g fill="none" stroke="#cfc5b5" stroke-width="1.3" opacity=".9">
+      <path d="M306 426 Q340 476 410 524"/>
+      <path d="M292 446 Q330 494 400 538"/>
+      <path d="M320 436 Q356 482 426 528"/>
+      <path d="M336 450 Q374 496 444 540"/>
+    </g>
+    <path d="M296 400 C326 432 372 480 442 522" fill="none" stroke="#ffffff" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>
+  </g>
+
+  <!-- soft vignette -->
+  <rect x="0" y="0" width="1200" height="760" fill="none" stroke="#000" stroke-opacity=".16" stroke-width="24"/>
+</svg>
+</div>
+
+<footer class="tip">
+  <div><b>悬停蜡烛</b> 查看该根 OHLC / 成交量 / 均线读数 · <b>日K / 周K</b> 切换由 60 根日线自行聚合</div>
+  <div class="mono">PRNG mulberry32(42) · <span id="statusText">60 根日K</span></div>
+</footer>
+
+<script>
+(function(){
+  'use strict';
+  const NS = 'http://www.w3.org/2000/svg';
+  const $ = id => document.getElementById(id);
+  const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+  const lerp = (a,b,t) => a + (b-a)*t;
+  const r2 = v => Math.round(v*100)/100;
+
+  function el(tag, attrs, parent){
+    const n = document.createElementNS(NS, tag);
+    if(attrs) for(const k in attrs) n.setAttribute(k, attrs[k]);
+    if(parent) parent.appendChild(n);
+    return n;
+  }
+
+  /* ------------------------------------------------------------------
+     1. Deterministic OHLC generation (seed 42)
+  ------------------------------------------------------------------ */
+  function mulberry32(seed){
+    let a = seed >>> 0;
+    return function(){
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rand = mulberry32(42);
+
+  function weekdayDates(count, endDateUTC){
+    const out = [];
+    const d = new Date(endDateUTC.getTime());
+    while(out.length < count){
+      const dow = d.getUTCDay();
+      if(dow !== 0 && dow !== 6) out.push(new Date(d.getTime()));
+      d.setUTCDate(d.getUTCDate() - 1);
+    }
+    return out.reverse();
+  }
+  const fmtDate = d => String(d.getUTCMonth()+1).padStart(2,'0') + '-' + String(d.getUTCDate()).padStart(2,'0');
+  const fmtFull = d => d.getUTCFullYear() + '-' + fmtDate(d);
+
+  const dates = weekdayDates(60, new Date(Date.UTC(2026, 11, 24)));
+  const daily = [];
+  let prev = 128.00;
+  for(let i=0;i<60;i++){
+    const gap = (rand()-0.5)*0.85;
+    const open = r2(prev + gap);
+    const drift = 0.07 + Math.sin(i/8.5)*0.20 + Math.cos(i/21)*0.10;
+    const shock = rand() < 0.09 ? (rand()-0.5)*6.8 : 0;
+    const step = drift + (rand()-0.5)*3.6 + shock;
+    const close = r2(Math.max(40, open + step));
+    const high = r2(Math.max(open,close) + 0.20 + rand()*1.95);
+    const low  = r2(Math.max(20, Math.min(open,close) - 0.20 - rand()*1.95));
+    const volume = Math.round(16000 + Math.abs(step)*9800 + rand()*17000);
+    daily.push({date:dates[i], label:fmtDate(dates[i]), open, high, low, close, volume});
+    prev = close;
+  }
+
+  function mondayKey(d){
+    const dow = (d.getUTCDay()+6)%7;
+    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()-dow);
+  }
+  function aggregateWeekly(bars){
+    const groups = [];
+    let cur = null;
+    for(const b of bars){
+      const k = mondayKey(b.date);
+      if(!cur || cur.key !== k){
+        cur = {key:k, bars:[b]};
+        groups.push(cur);
+      } else cur.bars.push(b);
+    }
+    return groups.map(g => {
+      const first = g.bars[0], last = g.bars[g.bars.length-1];
+      return {
+        date: last.date,
+        label: fmtDate(last.date),
+        fromLabel: fmtDate(first.date),
+        open: first.open,
+        high: Math.max(...g.bars.map(x=>x.high)),
+        low: Math.min(...g.bars.map(x=>x.low)),
+        close: last.close,
+        volume: g.bars.reduce((s,x)=>s+x.volume,0),
+        days: g.bars.length
+      };
+    });
+  }
+  const weekly = aggregateWeekly(daily);
+
+  function calcMA(bars, n){
+    const out = [];
+    for(let i=0;i<bars.length;i++){
+      if(i < n-1){ out.push(null); continue; }
+      let s = 0;
+      for(let j=i-n+1;j<=i;j++) s += bars[j].close;
+      out.push(r2(s/n));
+    }
+    return out;
+  }
+
+  /* ------------------------------------------------------------------
+     2. Chart geometry & scales
+  ------------------------------------------------------------------ */
+  const CW = 540, OX = 622, OY = 78;
+  const G = {
+    left:40, right:476, top:68, bottom:252,
+    vTop:270, vBottom:328, axisX:534
+  };
+  const chart = $('chart');
+  const gGrid = el('g', {}, chart);
+  const gAxis = el('g', {}, chart);
+  const gVol  = el('g', {}, chart);
+  const gCdl  = el('g', {}, chart);
+  const gMA   = el('g', {}, chart);
+  const gLast = el('g', {}, chart);
+  const gHover= el('g', {}, chart);
+  const gUI   = el('g', {}, chart);
+
+  // Static header & legend inside the screen
+  el('rect', {x:0,y:0,width:CW,height:48,fill:'#0c1624'}, gUI);
+  el('line', {x1:0,y1:48,x2:CW,y2:48,stroke:'#1d2c40','stroke-width':1}, gUI);
+  el('line', {x1:0,y1:64,x2:CW,y2:64,stroke:'#152235','stroke-width':1}, gUI);
+  el('text', {x:12,y:20,fill:'#dbe6f5','font-size':11.5,'font-weight':700,'letter-spacing':'0.6',
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'}, gUI).textContent = 'PELICAN EXCHANGE · PELX';
+  el('rect', {x:224,y:7,width:38,height:20,rx:4,fill:'#213752',stroke:'#35537a'}, gUI);
+  const modePill = el('text', {x:243,y:21,fill:'#ffd180','font-size':10.5,'font-weight':700,'text-anchor':'middle'}, gUI);
+  const dateText = el('text', {x:268,y:21,fill:'#9eb1ca','font-size':10.5,
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'}, gUI);
+  const ohlcText = el('text', {x:12,y:40,fill:'#8298b4','font-size':10,
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'}, gUI);
+
+  el('rect', {x:338,y:5,width:196,height:39,rx:6,fill:'#101e30',stroke:'#223750'}, gUI);
+  el('text', {x:348,y:18,fill:'#8ea3be','font-size':10,'letter-spacing':'1'}, gUI).textContent = '今日收益';
+  const pnlText = el('text', {x:348,y:37,fill:'#f2555f','font-size':16.5,'font-weight':700,
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'}, gUI);
+  const pctText = el('text', {x:526,y:36,fill:'#f2555f','font-size':11.5,'text-anchor':'end','font-weight':600,
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'}, gUI);
+
+  // legend
+  const leg = (x,color,label)=>{
+    el('line',{x1:x,y1:56,x2:x+15,y2:56,stroke:color,'stroke-width':2.4,'stroke-linecap':'round'},gUI);
+    el('text',{x:x+20,y:59.5,fill:'#8ea3be','font-size':10},gUI).textContent=label;
+  };
+  leg(12,'#f3b24c','MA5'); leg(72,'#4cc9f0','MA20');
+  el('rect',{x:140,y:51,width:9,height:9,rx:1,fill:'#f2555f',opacity:.8},gUI);
+  el('text',{x:154,y:59.5,fill:'#8ea3be','font-size':10},gUI).textContent='成交量';
+  el('text',{x:212,y:59.5,fill:'#6d829d','font-size':10},gUI).textContent='红涨绿跌';
+  const seedInfo = el('text',{x:532,y:59.5,fill:'#6d829d','font-size':10,'text-anchor':'end',
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'},gUI);
+
+  function niceStep(range, target){
+    const raw = range/target;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw/mag;
+    return (n<=1 ? 1 : n<=2 ? 2 : n<=2.5 ? 2.5 : n<=5 ? 5 : 10)*mag;
+  }
+  function fmtVol(v){
+    if(v>=10000) return (v/10000).toFixed(v>=100000?0:1).replace(/\.0$/,'')+'万';
+    return String(Math.round(v));
+  }
+
+  let mode = 'day', bars = [], ma5 = [], ma20 = [];
+  let pScale = null, vMax = 1, slot = 1, bodyW = 6;
+  let progress = 0, playing = true, hoverIdx = -1;
+  let pouch = 0.5, headDy = 0, headRot = 0, pupilX = 0, pupilY = 0;
+  let lastFrame = 0, blinkTimer = 3.2;
+
+  // Hit overlay on top of everything (for hover)
+  const hit = el('rect', {x:G.left,y:G.top,width:G.right-G.left,height:G.vBottom-G.top,fill:'transparent'}, chart);
+  const crossV = el('line',{stroke:'#8fa8c8','stroke-width':1,'stroke-dasharray':'3 3',opacity:.75},gHover);
+  const crossH = el('line',{stroke:'#8fa8c8','stroke-width':1,'stroke-dasharray':'3 3',opacity:.55},gHover);
+  const crossDot= el('circle',{r:3,fill:'#fff',stroke:'#0b1523','stroke-width':1.5},gHover);
+  const crossTag= el('g',{},gHover);
+  const crossTagBg = el('rect',{x:478,width:56,height:17,rx:3,fill:'#3a5575'},crossTag);
+  const crossTagTx = el('text',{x:532,y:12,fill:'#fff','font-size':10.5,'text-anchor':'end',
+              'font-family':'ui-monospace,Menlo,Consolas,monospace'},crossTag);
+  const tip = el('g',{visibility:'hidden'},gHover);
+  const tipBg = el('rect',{width:156,height:112,rx:6,fill:'#0e1929',stroke:'#355073','stroke-width':1.1,opacity:.97},tip);
+  const tipLines = [];
+  for(let i=0;i<8;i++){
+    tipLines.push(el('text',{x:10,y:17+i*13,fill:'#cddbec','font-size':10.5,
+      'font-family':'ui-monospace,Menlo,Consolas,monospace'},tip));
+  }
+
+  function buildDataset(){
+    bars = mode==='day' ? daily : weekly;
+    ma5 = calcMA(bars,5);
+    ma20 = calcMA(bars,20);
+    slot = (G.right-G.left)/bars.length;
+    bodyW = clamp(slot*0.62, 3.2, 24);
+
+    let lo = Infinity, hi = -Infinity, vhi = 0;
+    for(const b of bars){ lo=Math.min(lo,b.low); hi=Math.max(hi,b.high); vhi=Math.max(vhi,b.volume); }
+    const pad = (hi-lo)*0.09;
+    lo -= pad; hi += pad;
+    const step = niceStep(hi-lo, 5);
+    pScale = {min: Math.floor(lo/step)*step, max: Math.ceil(hi/step)*step, step};
+    vMax = niceStep(vhi*1.08, 3)*3; // 3 nice volume gridlines
+    progress = 0;
+    hoverIdx = -1;
+    tip.setAttribute('visibility','hidden');
+    crossV.setAttribute('opacity','0'); crossH.setAttribute('opacity','0');
+
+    drawStaticAxes();
+    $('statusText').textContent = bars.length + ' 根' + (mode==='day'?'日K':'周K') + (mode==='week'?'（由 60 根日K聚合）':'');
+    seedInfo.textContent = 'SEED 42 · ' + bars.length + (mode==='day'?' 日K':' 周K');
+    modePill.textContent = mode==='day'?'日K':'周K';
+    $('btnDay').classList.toggle('active',mode==='day');
+    $('btnWeek').classList.toggle('active',mode==='week');
+  }
+
+  const yPrice = v => G.bottom - (v-pScale.min)/(pScale.max-pScale.min)*(G.bottom-G.top);
+  const yVol   = v => G.vBottom - v/vMax*(G.vBottom-G.vTop);
+  const xBar   = i => G.left + (i+0.5)*slot;
+
+  function drawStaticAxes(){
+    gGrid.textContent=''; gAxis.textContent='';
+    // price grid + labels
+    for(let v=pScale.min; v<=pScale.max+1e-9; v+=pScale.step){
+      const y = yPrice(v);
+      el('line',{x1:G.left,y1:y,x2:G.right,y2:y,stroke:'#1c2b3e','stroke-width':1,
+                 'stroke-dasharray':v===pScale.min?'none':'3 4'},gGrid);
+      el('text',{x:G.axisX,y:y+3.5,fill:'#6f859f','font-size':10,'text-anchor':'end',
+                 'font-family':'ui-monospace,Menlo,Consolas,monospace'},gAxis).textContent = v.toFixed(2);
+    }
+    // volume grid + labels
+    for(let k=0;k<=3;k++){
+      const v = vMax*k/3, y = yVol(v);
+      if(k>0) el('line',{x1:G.left,y1:y,x2:G.right,y2:y,stroke:'#182637','stroke-width':1,
+                         'stroke-dasharray':'2 4'},gGrid);
+      el('text',{x:G.axisX,y:y+3,fill:'#5e748d','font-size':9.5,'text-anchor':'end',
+                 'font-family':'ui-monospace,Menlo,Consolas,monospace'},gAxis).textContent = fmtVol(v);
+    }
+    el('line',{x1:G.left,y1:G.vTop,x2:G.right,y2:G.vTop,stroke:'#223349','stroke-width':1},gGrid);
+    el('line',{x1:G.left,y1:G.bottom,x2:G.right,y2:G.bottom,stroke:'#2b3e56','stroke-width':1},gGrid);
+    el('text',{x:12,y:G.top+9,fill:'#5e748d','font-size':9.5},gAxis).textContent='价格';
+    el('text',{x:12,y:G.vTop+11,fill:'#5e748d','font-size':9.5},gAxis).textContent='量';
+
+    // x-axis dates
+    const n = Math.min(7, bars.length), seen = new Set();
+    for(let k=0;k<n;k++){
+      const i = Math.round(k*(bars.length-1)/(n-1));
+      if(seen.has(i)) continue;
+      seen.add(i);
+      const x = xBar(i);
+      el('line',{x1:x,y1:G.top,x2:x,y2:G.vBottom,stroke:'#1a283a','stroke-width':1,'stroke-dasharray':'2 5'},gGrid);
+      el('text',{x:x,y:346,fill:'#7d93ad','font-size':10,'text-anchor':'middle',
+                 'font-family':'ui-monospace,Menlo,Consolas,monospace'},gAxis).textContent = bars[i].label;
+    }
+    el('text',{x:G.right,y:362,fill:'#5b718a','font-size':9.5,'text-anchor':'end'},
+      gAxis).textContent = bars[0].date.getUTCFullYear() + ' · UTC 交易日';
+  }
+
+  /* ------------------------------------------------------------------
+     3. Per-frame chart drawing (candles grow one by one)
+  ------------------------------------------------------------------ */
+  let candleNodes = [], ma5Path, ma20Path, lastLine, lastPill, lastPillTx;
+
+  function initDynamicNodes(){
+    gVol.textContent=''; gCdl.textContent=''; gMA.textContent=''; gLast.textContent='';
+    candleNodes = [];
+    for(let i=0;i<bars.length;i++){
+      const wick = el('line',{'stroke-width':1.4,'stroke-linecap':'round'},gCdl);
+      const body = el('rect',{rx:.6},gCdl);
+      const vol  = el('rect',{rx:.6},gVol);
+      candleNodes.push({wick,body,vol});
+    }
+    ma5Path  = el('path',{fill:'none',stroke:'#f3b24c','stroke-width':1.8,'stroke-linejoin':'round'},gMA);
+    ma20Path = el('path',{fill:'none',stroke:'#4cc9f0','stroke-width':1.8,'stroke-linejoin':'round'},gMA);
+    lastLine = el('line',{stroke:'#f3b24c','stroke-width':1,'stroke-dasharray':'4 4',opacity:.85},gLast);
+    lastPill = el('rect',{x:478,width:56,height:17,rx:3,fill:'#f3b24c'},gLast);
+    lastPillTx = el('text',{x:532,y:12,fill:'#101722','font-size':10.5,'font-weight':700,'text-anchor':'end',
+                 'font-family':'ui-monospace,Menlo,Consolas,monospace'},gLast);
+  }
+
+  function easeOut(t){ return 1-Math.pow(1-t,3); }
+
+  function renderChart(){
+    const N = bars.length;
+    const shown = clamp(progress, 0, N);
+    const full = Math.floor(shown);
+    const frac = shown - full;
+    const curIdx = Math.min(N-1, Math.max(0, full));
+    let livePrice = bars[0].open;
+    const animatedCloses = [];
+
+    for(let i=0;i<N;i++){
+      const b = bars[i];
+      const g = i < full ? 1 : (i === full ? easeOut(frac) : 0);
+      const cNow = b.open + (b.close-b.open)*g;
+      const hiNow = Math.max(b.open,cNow) + (b.high-Math.max(b.open,b.close))*g;
+      const loNow = Math.min(b.open,cNow) - (Math.min(b.open,b.close)-b.low)*g;
+      animatedCloses.push(i <= full ? cNow : b.close);
+      if(g <= 0){
+        candleNodes[i].wick.setAttribute('opacity','0');
+        candleNodes[i].body.setAttribute('opacity','0');
+        candleNodes[i].vol.setAttribute('opacity','0');
+        continue;
+      }
+      const up = b.close >= b.open;
+      const col = up ? '#f2555f' : '#28c98a';
+      const x = xBar(i);
+      const yO = yPrice(b.open), yC = yPrice(cNow), yH = yPrice(hiNow), yL = yPrice(loNow);
+      const top = Math.min(yO,yC), h = Math.max(1.4, Math.abs(yC-yO));
+      const node = candleNodes[i];
+      node.wick.setAttribute('opacity', String(0.85*g));
+      node.wick.setAttribute('stroke', col);
+      node.wick.setAttribute('x1', x); node.wick.setAttribute('x2', x);
+      node.wick.setAttribute('y1', yH); node.wick.setAttribute('y2', yL);
+      node.body.setAttribute('opacity', String(0.98*g));
+      node.body.setAttribute('fill', col);
+      node.body.setAttribute('x', x-bodyW/2);
+      node.body.setAttribute('y', top);
+      node.body.setAttribute('width', bodyW);
+      node.body.setAttribute('height', h);
+      const yv = yVol(b.volume*g);
+      node.vol.setAttribute('opacity', String(0.62*g));
+      node.vol.setAttribute('fill', col);
+      node.vol.setAttribute('x', x-bodyW/2);
+      node.vol.setAttribute('y', yv);
+      node.vol.setAttribute('width', bodyW);
+      node.vol.setAttribute('height', G.vBottom-yv);
+      if(i === curIdx && frac > 0.001) livePrice = cNow;
+    }
+    if(frac <= 0.001) livePrice = bars[curIdx].close;
+    else if(curIdx >= N-1 && full >= N) livePrice = bars[N-1].close;
+
+    // MA lines use the live (growing) close for the current bar
+    function maPath(maArr){
+      let d = '', last = -1;
+      for(let i=0;i<N;i++){
+        if(maArr[i]===null || i > full) continue;
+        const x = xBar(i);
+        let val = maArr[i];
+        if(i===full && frac>0){
+          let s = 0;
+          const n = maArr===ma5?5:20;
+          for(let j=i-n+1;j<=i;j++) s += j===i ? animatedCloses[i] : bars[j].close;
+          val = s/n;
+        }
+        if(last<0){ d += `M${x.toFixed(2)} ${yPrice(val).toFixed(2)}`; }
+        else { d += ` L${x.toFixed(2)} ${yPrice(val).toFixed(2)}`; }
+        last = i;
+      }
+      return d;
+    }
+    ma5Path.setAttribute('d', maPath(ma5));
+    ma20Path.setAttribute('d', maPath(ma20));
+
+    // latest price line + tag
+    const yp = yPrice(livePrice);
+    const upNow = livePrice >= bars[curIdx].open;
+    const lc = upNow ? '#f2555f' : '#28c98a';
+    lastLine.setAttribute('y1',yp); lastLine.setAttribute('y2',yp);
+    lastLine.setAttribute('x1',G.left); lastLine.setAttribute('x2',G.right);
+    lastLine.setAttribute('stroke',lc);
+    lastPill.setAttribute('y', clamp(yp-8.5, G.top, G.bottom-17));
+    lastPill.setAttribute('fill',lc);
+    lastPillTx.setAttribute('y', clamp(yp-8.5, G.top, G.bottom-17)+12);
+    lastPillTx.textContent = livePrice.toFixed(2);
+
+    // Header readouts
+    const b = bars[curIdx];
+    modePill.textContent = mode==='day'?'日K':'周K';
+    dateText.textContent = fmtFull(b.date);
+    ohlcText.textContent = `开 ${b.open.toFixed(2)}   高 ${b.high.toFixed(2)}   低 ${b.low.toFixed(2)}   收 ${livePrice.toFixed(2)}`;
+    const shares = 1000;
+    const pnl = (livePrice - b.open)*shares;
+    const pct = (livePrice/b.open - 1)*100;
+    const sign = pnl>=0?'+':'-';
+    pnlText.textContent = sign + '¥' + Math.abs(pnl).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    pctText.textContent = (pct>=0?'+':'') + pct.toFixed(2) + '%';
+    const c = pnl>=0 ? '#f2555f' : '#28c98a';
+    pnlText.setAttribute('fill',c); pctText.setAttribute('fill',c);
+
+    // Keep crosshair & tooltip synced with current series
+    if(hoverIdx >= 0 && hoverIdx < N) updateTooltip(hoverIdx);
+
+    return {livePrice, yp, xLatest: xBar(curIdx), curIdx, pct};
+  }
+
+  /* ------------------------------------------------------------------
+     4. Pelican animation: head/eye follow price, pouch swells/shrinks
+  ------------------------------------------------------------------ */
+  const headG = $('pelicanHead'), pouchEl = $('pouch'), pouchClip = $('pouchClipPath'),
+        pouchSheen = $('pouchSheen'), pupilG = $('pupilGroup'), eyeG = $('eyeGroup');
+
+  function updatePelican(info, dt, t){
+    const {livePrice, yp, xLatest, curIdx} = info;
+    const b = bars[curIdx];
+    const pct = (livePrice - b.open)/b.open*100;
+
+    // Head nods & lifts with latest price level on the chart
+    const targetDy = clamp((yp-160)*0.11, -14, 14);
+    const targetRot = clamp((yp-160)*0.045, -4.6, 4.6);
+    headDy = lerp(headDy, targetDy, Math.min(1, dt*4));
+    headRot = lerp(headRot, targetRot, Math.min(1, dt*4));
+
+    // Gular pouch: inflates on up moves, contracts on down moves
+    const targetPouch = clamp(0.52 + pct*0.30, 0.08, 1.0);
+    pouch = lerp(pouch, targetPouch, Math.min(1, dt*5));
+    const breathe = Math.sin(t*2.1)*1.6;
+    const d = 28 + 62*pouch + breathe;
+    const pouchD = `M426 247 Q500 252 578 260 C570 ${(260+d*0.70).toFixed(1)} 534 ${(255+d).toFixed(1)} 488 ${(252+d*0.96).toFixed(1)} C450 ${(250+d*0.68).toFixed(1)} 427 ${(260+d*0.24).toFixed(1)} 426 247 Z`;
+    pouchEl.setAttribute('d', pouchD);
+    pouchClip.setAttribute('d', pouchD);
+    pouchSheen.setAttribute('d', `M444 ${(258+d*0.26).toFixed(1)} Q486 ${(255+d*0.78).toFixed(1)} 538 ${(259+d*0.62).toFixed(1)}`);
+
+    headG.setAttribute('transform',
+      `translate(0 ${headDy.toFixed(2)}) rotate(${headRot.toFixed(2)} 355 400)`);
+
+    // Eye tracks the exact screen position of the latest price
+    const rad = headRot*Math.PI/180;
+    const ex0 = 413, ey0 = 219;
+    const px = 355 + (ex0-355)*Math.cos(rad) - (ey0-400)*Math.sin(rad);
+    const py = 400 + (ex0-355)*Math.sin(rad) + (ey0-400)*Math.cos(rad) + headDy;
+    const tx = OX + xLatest, ty = OY + yp;
+    const dx = tx-px, dy = ty-py;
+    const len = Math.hypot(dx,dy) || 1;
+    const txP = clamp(dx/len*3.2, -3.2, 3.2);
+    const tyP = clamp(dy/len*3.0, -3.0, 3.0);
+    pupilX = lerp(pupilX, txP, Math.min(1, dt*8));
+    pupilY = lerp(pupilY, tyP, Math.min(1, dt*8));
+    pupilG.setAttribute('transform', `translate(${pupilX.toFixed(2)} ${pupilY.toFixed(2)})`);
+
+    // Blink
+    blinkTimer -= dt;
+    let sy = 1;
+    if(blinkTimer < 0.14) sy = Math.max(0.08, Math.abs(blinkTimer-0.07)/0.07);
+    if(blinkTimer <= 0) blinkTimer = 2.8 + Math.random()*2.6;
+    eyeG.setAttribute('transform', `translate(413 219) scale(1 ${sy.toFixed(3)}) translate(-413 -219)`);
+
+    // Steam drift
+    $('steam').setAttribute('transform', `translate(0 ${(Math.sin(t*1.3)*2.5).toFixed(2)})`);
+  }
+
+  /* ------------------------------------------------------------------
+     5. Hover interaction: OHLC readout for any candle
+  ------------------------------------------------------------------ */
+  function showTooltip(i){
+    const b = bars[i];
+    if(!b) return;
+    const up = b.close >= b.open;
+    const chg = (b.close-b.open)/b.open*100;
+    const col = up ? '#f2555f' : '#28c98a';
+    const lines = [
+      (mode==='week'? b.fromLabel+' ~ ' : '') + fmtFull(b.date) + (mode==='week'?' ('+b.days+'日)':''),
+      '开  ' + b.open.toFixed(2) + '    高  ' + b.high.toFixed(2),
+      '低  ' + b.low.toFixed(2) + '    收  ' + b.close.toFixed(2),
+      '涨跌  ' + (up?'+':'') + chg.toFixed(2) + '%',
+      '成交量  ' + b.volume.toLocaleString('en-US'),
+      'MA5   ' + (ma5[i]===null?'—':ma5[i].toFixed(2)),
+      'MA20  ' + (ma20[i]===null?'—':ma20[i].toFixed(2)),
+      '振幅  ' + ((b.high-b.low)/b.open*100).toFixed(2) + '%'
+    ];
+    tipLines.forEach((n,k)=>{
+      n.textContent = lines[k];
+      n.setAttribute('fill', k===0?'#e8f1ff':(k===3?col:'#c4d4e8'));
+      n.setAttribute('font-weight', k===0?'700':'400');
+    });
+    const cx = xBar(i);
+    const tx = cx + 16 + 156 > CW ? cx - 172 : cx + 16;
+    const ty = clamp(yPrice(b.close)-56, 66, 214);
+    tip.setAttribute('transform', `translate(${tx.toFixed(1)} ${ty.toFixed(1)})`);
+    tip.setAttribute('visibility','visible');
+    crossTagBg.setAttribute('fill',col);
+    crossTagTx.textContent = b.close.toFixed(2);
+    crossTag.setAttribute('transform', `translate(0 ${(clamp(yPrice(b.close)-8.5,G.top,G.bottom-17)).toFixed(1)})`);
+    crossV.setAttribute('x1',cx); crossV.setAttribute('x2',cx);
+    crossV.setAttribute('y1',G.top); crossV.setAttribute('y2',G.vBottom);
+    crossH.setAttribute('x1',G.left); crossH.setAttribute('x2',G.right);
+    const hy = yPrice(b.close);
+    crossH.setAttribute('y1',hy); crossH.setAttribute('y2',hy);
+    crossDot.setAttribute('cx',cx); crossDot.setAttribute('cy',hy);
+    crossDot.setAttribute('fill',col);
+    crossV.setAttribute('opacity','.75'); crossH.setAttribute('opacity','.55');
+  }
+  function updateTooltip(i){
+    if(i>=0 && i<bars.length) showTooltip(i);
+    else clearTooltip();
+  }
+  function clearTooltip(){
+    hoverIdx = -1;
+    tip.setAttribute('visibility','hidden');
+    crossV.setAttribute('opacity','0'); crossH.setAttribute('opacity','0');
+  }
+  const sceneSvg = $('scene');
+  hit.addEventListener('pointermove', e=>{
+    const r = sceneSvg.getBoundingClientRect();
+    const lx = (e.clientX-r.left)*1200/r.width - OX;
+    const ly = (e.clientY-r.top)*760/r.height - OY;
+    if(lx<G.left || lx>G.right || ly<G.top || ly>G.vBottom){ clearTooltip(); return; }
+    const idx = clamp(Math.floor((lx-G.left)/slot), 0, bars.length-1);
+    hoverIdx = idx;
+    showTooltip(idx);
+  });
+  hit.addEventListener('pointerleave', clearTooltip);
+
+  /* ------------------------------------------------------------------
+     6. Keyboard keys (hand-drawn perspective rows)
+  ------------------------------------------------------------------ */
+  (function drawKeys(){
+    const g = $('keys');
+    const rows = 4, cols = 13;
+    for(let r=0;r<rows;r++){
+      const t0 = r/rows, t1 = (r+0.78)/rows;
+      const y0 = 560 + t0*29, y1 = 560 + t1*29;
+      const l0 = 484 - t0*16, r0 = 694 + t0*14;
+      const l1 = 484 - t1*16, r1 = 694 + t1*14;
+      for(let c=0;c<cols;c++){
+        const u0 = c/cols + 0.006, u1 = (c+1)/cols - 0.006;
+        const x00 = lerp(l0,r0,u0), x01 = lerp(l0,r0,u1);
+        const x10 = lerp(l1,r1,u0), x11 = lerp(l1,r1,u1);
+        el('polygon',{points:`${x00.toFixed(1)},${y0.toFixed(1)} ${x01.toFixed(1)},${y0.toFixed(1)} ${x11.toFixed(1)},${y1.toFixed(1)} ${x10.toFixed(1)},${y1.toFixed(1)}`,
+          fill: (r===3 && c>=4 && c<=8) ? '#334861' : '#263548',
+          stroke:'#3a4d66','stroke-width':'.55'},g);
+      }
+    }
+  })();
+
+  /* ------------------------------------------------------------------
+     7. Main loop & controls
+  ------------------------------------------------------------------ */
+  function setMode(m){
+    mode = m;
+    buildDataset();
+    initDynamicNodes();
+    renderChart();
+  }
+  $('btnDay').addEventListener('click', ()=>setMode('day'));
+  $('btnWeek').addEventListener('click', ()=>setMode('week'));
+  $('btnReplay').addEventListener('click', ()=>{
+    progress = 0; playing = true; $('btnPlay').textContent='暂停';
+  });
+  $('btnPlay').addEventListener('click', ()=>{
+    playing = !playing;
+    $('btnPlay').textContent = playing ? '暂停' : '继续';
+  });
+
+  buildDataset();
+  initDynamicNodes();
+
+  function tick(ts){
+    if(!lastFrame) lastFrame = ts;
+    const dt = Math.min(0.05, (ts-lastFrame)/1000);
+    lastFrame = ts;
+    const t = ts/1000;
+    if(playing){
+      const speed = bars.length/7.8; // ~7.8s per full series
+      progress = Math.min(bars.length, progress + dt*speed);
+    }
+    const info = renderChart();
+    updatePelican(info, dt, t);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
